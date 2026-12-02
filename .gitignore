@@ -1,5 +1,7 @@
 /target/
 **/*.rs.bk
+decky-plugin/node_modules/
+decky-plugin/dist/
 .env*
 *.key
 *.pem

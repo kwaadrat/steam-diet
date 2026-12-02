@@ -4,20 +4,26 @@
 [![Security](https://github.com/kwaadrat/steam-diet/actions/workflows/security.yml/badge.svg)](https://github.com/kwaadrat/steam-diet/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Zero-dependency **Steam & Steam Deck "Other" storage analyzer and orphan cleaner** (`compatdata` Proton prefixes & `shadercache`), written in pure Rust `std` (~355 KB static binary, `0` third-party crates).
+Zero-dependency **Steam & Steam Deck "Other" storage analyzer and orphan cleaner** (`compatdata` Proton prefixes & `shadercache`), available both as a **Decky Loader plugin** (Gaming Mode) and a **~355 KB standalone CLI binary** written in pure Rust `std`.
 
-Reclaim gigabytes of leftover Proton prefixes and shader caches left behind after uninstalling games — without touching active games, Steam Runtimes, or SD cards.
+## Steam Deck Plugin (Decky Loader) — 1-Liner Install
 
-## Steam Deck Quick Start (Zero Install, No `sudo`)
-
-Switch to **Desktop Mode**, open **Konsole**, and run a read-only scan:
+Switch to **Desktop Mode**, open **Konsole**, and run:
 
 ```sh
-curl -sL https://github.com/kwaadrat/steam-diet/releases/latest/download/steam-diet-v0.1.1-linux-x86_64.tar.gz \
+curl -fsSL https://raw.githubusercontent.com/kwaadrat/steam-diet/main/scripts/install-decky.sh | bash
+```
+
+Then switch back to **Gaming Mode**, press `•••` -> **Decky** -> **Steam Diet**.
+
+## CLI Quick Start (No Install, No `sudo`)
+
+```sh
+curl -sL https://github.com/kwaadrat/steam-diet/releases/download/v0.1.2/steam-diet-v0.1.2-linux-x86_64.tar.gz \
   | tar -xz -C /tmp && /tmp/steam-diet --orphans
 ```
 
-Nothing is deleted until you explicitly run `--clean`.
+Nothing is deleted until you explicitly run `--clean` (or confirm in the Decky modal).
 
 ## Why Not a Random Bash Script?
 
@@ -29,7 +35,7 @@ Nothing is deleted until you explicitly run `--clean`.
 | Dry-run & JSON output for automation | No | `--clean --dry-run` & `--json` |
 | External dependencies / CVEs | N/A | **0 crates**, single ~355 KB binary |
 
-## Usage
+## CLI Usage
 
 ```sh
 # Read-only scan of all Steam libraries (internal + SD cards + Flatpak)
@@ -61,7 +67,7 @@ steam-diet --path /run/media/deck/SDCard/SteamLibrary
 - `compatdata/<appid>` is the Wine/Proton prefix for an uninstalled game. If a game does **not** use Steam Cloud, its local save files may still live inside `compatdata/<appid>/pfx/drive_c/`. Run `steam-diet --orphans` or `--clean --dry-run` first to inspect paths before deleting.
 
 **Does this modify SteamOS read-only root?**
-No. `steam-diet` is a single self-contained binary with zero runtime dependencies.
+No. Both the CLI binary and the Decky plugin live strictly in user space (`~/homebrew/plugins/steam-diet`).
 
 ## Build from Source
 
