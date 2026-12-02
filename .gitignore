@@ -2,6 +2,8 @@
 **/*.rs.bk
 decky-plugin/node_modules/
 decky-plugin/dist/
+__pycache__/
+*.pyc
 .env*
 *.key
 *.pem
