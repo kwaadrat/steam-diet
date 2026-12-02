@@ -68,6 +68,31 @@ pub fn discover_steam_roots(explicit_path: Option<&Path>) -> Vec<PathBuf> {
         candidates.push(h.join("Library/Application Support/Steam"));
     }
 
+    // Steam Deck SD card mount points (SteamOS 3.4 & 3.5+)
+    #[cfg(target_os = "linux")]
+    {
+        for base in ["/run/media/mmcblk0p1", "/run/media/deck"] {
+            let p = PathBuf::from(base);
+            if p.join("steamapps").is_dir() {
+                candidates.push(p.clone());
+            }
+            if p.join("SteamLibrary/steamapps").is_dir() {
+                candidates.push(p.join("SteamLibrary"));
+            }
+            if let Ok(rd) = fs::read_dir(&p) {
+                for entry in rd.flatten() {
+                    let sub = entry.path();
+                    if sub.join("steamapps").is_dir() {
+                        candidates.push(sub.clone());
+                    }
+                    if sub.join("SteamLibrary/steamapps").is_dir() {
+                        candidates.push(sub.join("SteamLibrary"));
+                    }
+                }
+            }
+        }
+    }
+
     #[cfg(windows)]
     {
         if let Ok(pf86) = std::env::var("ProgramFiles(x86)") {
