@@ -113,9 +113,14 @@ fn print_json(entries: &[CacheEntry], orphans_only: bool) {
         .iter()
         .filter(|e| !orphans_only || e.orphaned)
         .collect();
+    let total_bytes: u64 = entries.iter().map(|e| e.bytes).sum();
     let reclaimable: u64 = entries.iter().filter(|e| e.orphaned).map(|e| e.bytes).sum();
+    let orphan_count = entries.iter().filter(|e| e.orphaned).count();
 
     println!("{{");
+    println!("  \"total_bytes\": {total_bytes},");
+    println!("  \"total_entries\": {},", entries.len());
+    println!("  \"orphan_count\": {orphan_count},");
     println!("  \"reclaimable_bytes\": {reclaimable},");
     println!("  \"entries\": [");
     for (i, e) in filtered.iter().enumerate() {

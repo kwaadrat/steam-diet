@@ -1,6 +1,7 @@
 import {
   ButtonItem,
   ConfirmModal,
+  Field,
   PanelSection,
   PanelSectionRow,
   showModal,
@@ -8,7 +9,7 @@ import {
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { FaBroom, FaHdd } from "react-icons/fa";
+import { FaBroom, FaCheckCircle, FaHdd, FaSyncAlt } from "react-icons/fa";
 
 interface OrphanEntry {
   appid: number;
@@ -21,6 +22,9 @@ interface OrphanEntry {
 
 interface ScanResult {
   error?: string;
+  total_bytes?: number;
+  total_entries?: number;
+  orphan_count?: number;
   reclaimable_bytes: number;
   entries: OrphanEntry[];
 }
@@ -61,13 +65,25 @@ function Content() {
     refresh();
   }, []);
 
+  const entries = scan?.entries ?? [];
+  const reclaimable = scan?.reclaimable_bytes ?? 0;
+  const totalBytes = scan?.total_bytes ?? 0;
+  const totalEntries = scan?.total_entries ?? 0;
+
+  const compatBytes = entries
+    .filter((e) => e.kind === "compatdata")
+    .reduce((acc, e) => acc + e.bytes, 0);
+  const shaderBytes = entries
+    .filter((e) => e.kind === "shadercache")
+    .reduce((acc, e) => acc + e.bytes, 0);
+
   const handleClean = () => {
-    if (!scan || scan.entries.length === 0) return;
+    if (entries.length === 0) return;
     showModal(
       <ConfirmModal
-        strTitle="Clean Orphaned Caches?"
-        strDescription={`Delete ${scan.entries.length} orphaned compatdata/shadercache directories (${formatBytes(scan.reclaimable_bytes)})? Games without Steam Cloud may store local saves in compatdata.`}
-        strOKButtonText="Clean"
+        strTitle={`Free ${formatBytes(reclaimable)}?`}
+        strDescription={`This will permanently delete ${entries.length} orphaned directories (${formatBytes(compatBytes)} Proton compatdata + ${formatBytes(shaderBytes)} shader cache).\n\nActive games, Steam Runtimes, and Non-Steam shortcuts are untouched. Note: games without Steam Cloud may store local saves inside compatdata.`}
+        strOKButtonText={`Clean ${formatBytes(reclaimable)}`}
         strCancelButtonText="Cancel"
         onOK={async () => {
           setBusy(true);
@@ -76,7 +92,7 @@ function Content() {
             if (res.scan) setScan(res.scan);
             toaster.toast({
               title: "Steam Diet",
-              body: res.message || "Cleanup finished",
+              body: res.message || `Freed ${formatBytes(reclaimable)}`,
             });
           } finally {
             setBusy(false);
@@ -86,60 +102,111 @@ function Content() {
     );
   };
 
-  const entries = scan?.entries ?? [];
-  const reclaimable = scan?.reclaimable_bytes ?? 0;
-
   return (
-    <PanelSection title="Orphaned Proton & Shaders">
-      <PanelSectionRow>
-        <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
-          <span>Reclaimable</span>
-          <strong>{busy && !scan ? "Scanning..." : formatBytes(reclaimable)}</strong>
-        </div>
-      </PanelSectionRow>
-
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={busy} onClick={refresh}>
-          {busy ? "Scanning..." : "Rescan Libraries"}
-        </ButtonItem>
-      </PanelSectionRow>
-
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          disabled={busy || entries.length === 0}
-          onClick={handleClean}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-            <FaBroom /> Clean {entries.length} Orphans
-          </span>
-        </ButtonItem>
-      </PanelSectionRow>
-
-      {scan?.error && (
+    <>
+      <PanelSection title="Space Summary">
         <PanelSectionRow>
-          <div style={{ color: "#f87171", fontSize: "12px" }}>{scan.error}</div>
-        </PanelSectionRow>
-      )}
-
-      {entries.slice(0, 12).map((e) => (
-        <PanelSectionRow key={`${e.kind}-${e.appid}`}>
           <div
             style={{
-              display: "flex",
-              justifyContent: "space-between",
+              background: "rgba(255,255,255,0.05)",
+              borderRadius: "6px",
+              padding: "10px 12px",
               width: "100%",
-              fontSize: "12px",
             }}
           >
-            <span>
-              {e.appid} ({e.kind})
-            </span>
-            <span>{formatBytes(e.bytes)}</span>
+            <div style={{ fontSize: "11px", color: "#94a3b8", textTransform: "uppercase" }}>
+              Space to Free
+            </div>
+            <div
+              style={{
+                fontSize: "22px",
+                fontWeight: 700,
+                color: reclaimable > 0 ? "#4ade80" : "#94a3b8",
+                marginTop: "2px",
+              }}
+            >
+              {busy && !scan ? "Scanning..." : formatBytes(reclaimable)}
+            </div>
+            <div style={{ fontSize: "11px", color: "#cbd5e1", marginTop: "4px" }}>
+              {reclaimable > 0
+                ? `${entries.length} orphan dirs (${formatBytes(compatBytes)} Proton · ${formatBytes(shaderBytes)} shaders)`
+                : "Your Steam libraries are clean"}
+            </div>
           </div>
         </PanelSectionRow>
-      ))}
-    </PanelSection>
+
+        {totalEntries > 0 && (
+          <PanelSectionRow>
+            <Field label="Scanned total">{formatBytes(totalBytes)} ({totalEntries} dirs)</Field>
+          </PanelSectionRow>
+        )}
+
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={busy || entries.length === 0}
+            onClick={handleClean}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              {entries.length > 0 ? <FaBroom /> : <FaCheckCircle />}
+              {entries.length > 0
+                ? `Free ${formatBytes(reclaimable)} (${entries.length} dirs)`
+                : "Nothing to Clean"}
+            </span>
+          </ButtonItem>
+        </PanelSectionRow>
+
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} onClick={refresh}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              <FaSyncAlt /> {busy ? "Scanning..." : "Rescan Libraries"}
+            </span>
+          </ButtonItem>
+        </PanelSectionRow>
+
+        {scan?.error && (
+          <PanelSectionRow>
+            <div style={{ color: "#f87171", fontSize: "12px" }}>{scan.error}</div>
+          </PanelSectionRow>
+        )}
+      </PanelSection>
+
+      {entries.length > 0 && (
+        <PanelSection title={`Orphaned Caches (${entries.length})`}>
+          {entries.slice(0, 15).map((e) => (
+            <PanelSectionRow key={`${e.kind}-${e.appid}`}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  width: "100%",
+                  fontSize: "12px",
+                  padding: "2px 0",
+                }}
+              >
+                <div>
+                  <span style={{ fontWeight: 600 }}>AppID {e.appid}</span>
+                  <span
+                    style={{
+                      marginLeft: "6px",
+                      fontSize: "10px",
+                      padding: "1px 5px",
+                      borderRadius: "4px",
+                      background: e.kind === "compatdata" ? "#1e3a8a" : "#4c1d95",
+                      color: "#e2e8f0",
+                    }}
+                  >
+                    {e.kind}
+                  </span>
+                </div>
+                <strong style={{ color: "#4ade80" }}>{formatBytes(e.bytes)}</strong>
+              </div>
+            </PanelSectionRow>
+          ))}
+        </PanelSection>
+      )}
+    </>
   );
 }
 

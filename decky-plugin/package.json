@@ -1,6 +1,6 @@
 {
   "name": "steam-diet-decky",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "description": "Decky Loader plugin for steam-diet",
   "type": "module",
   "scripts": {
