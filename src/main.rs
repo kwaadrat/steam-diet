@@ -115,10 +115,20 @@ fn print_json(entries: &[CacheEntry], orphans_only: bool) {
         .collect();
     let total_bytes: u64 = entries.iter().map(|e| e.bytes).sum();
     let reclaimable: u64 = entries.iter().filter(|e| e.orphaned).map(|e| e.bytes).sum();
+    let protected_bytes: u64 = entries
+        .iter()
+        .filter(|e| !e.orphaned && (e.protected_runtime || e.non_steam))
+        .map(|e| e.bytes)
+        .sum();
+    let active_bytes: u64 = total_bytes
+        .saturating_sub(reclaimable)
+        .saturating_sub(protected_bytes);
     let orphan_count = entries.iter().filter(|e| e.orphaned).count();
 
     println!("{{");
     println!("  \"total_bytes\": {total_bytes},");
+    println!("  \"active_bytes\": {active_bytes},");
+    println!("  \"protected_bytes\": {protected_bytes},");
     println!("  \"total_entries\": {},", entries.len());
     println!("  \"orphan_count\": {orphan_count},");
     println!("  \"reclaimable_bytes\": {reclaimable},");
@@ -126,10 +136,11 @@ fn print_json(entries: &[CacheEntry], orphans_only: bool) {
     for (i, e) in filtered.iter().enumerate() {
         let comma = if i + 1 < filtered.len() { "," } else { "" };
         println!(
-            "    {{\"appid\": {}, \"kind\": \"{}\", \"orphaned\": {}, \"bytes\": {}, \"name\": \"{}\", \"path\": \"{}\"}}{comma}",
+            "    {{\"appid\": {}, \"kind\": \"{}\", \"orphaned\": {}, \"protected\": {}, \"bytes\": {}, \"name\": \"{}\", \"path\": \"{}\"}}{comma}",
             e.appid,
             e.kind.as_str(),
             e.orphaned,
+            e.protected_runtime || e.non_steam,
             e.bytes,
             json_escape(&e.name),
             json_escape(&e.path.to_string_lossy())

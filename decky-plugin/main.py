@@ -29,7 +29,7 @@ class Plugin:
         )
 
     async def scan_orphans(self) -> dict:
-        code, out, err = await self._run_cli("--orphans", "--json")
+        code, out, err = await self._run_cli("--json")
         if code != 0:
             decky.logger.error(f"steam-diet scan failed ({code}): {err}")
             return {"error": err.strip() or "scan failed", "reclaimable_bytes": 0, "entries": []}

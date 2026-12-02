@@ -1,7 +1,6 @@
 import {
   ButtonItem,
   ConfirmModal,
-  Field,
   PanelSection,
   PanelSectionRow,
   showModal,
@@ -11,10 +10,11 @@ import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaBroom, FaCheckCircle, FaHdd, FaSyncAlt } from "react-icons/fa";
 
-interface OrphanEntry {
+interface CacheEntry {
   appid: number;
   kind: string;
   orphaned: boolean;
+  protected?: boolean;
   bytes: number;
   name: string;
   path: string;
@@ -23,10 +23,12 @@ interface OrphanEntry {
 interface ScanResult {
   error?: string;
   total_bytes?: number;
+  active_bytes?: number;
+  protected_bytes?: number;
   total_entries?: number;
   orphan_count?: number;
   reclaimable_bytes: number;
-  entries: OrphanEntry[];
+  entries: CacheEntry[];
 }
 
 interface CleanResult {
@@ -47,6 +49,12 @@ function formatBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
+function pct(part: number, total: number): string {
+  if (total <= 0 || part <= 0) return "0%";
+  const p = (part / total) * 100;
+  return `${Math.max(p, 2).toFixed(1)}%`;
+}
+
 function Content() {
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -65,25 +73,28 @@ function Content() {
     refresh();
   }, []);
 
-  const entries = scan?.entries ?? [];
+  const allEntries = scan?.entries ?? [];
+  const orphans = allEntries.filter((e) => e.orphaned);
   const reclaimable = scan?.reclaimable_bytes ?? 0;
   const totalBytes = scan?.total_bytes ?? 0;
-  const totalEntries = scan?.total_entries ?? 0;
+  const activeBytes = scan?.active_bytes ?? 0;
+  const protectedBytes = scan?.protected_bytes ?? 0;
+  const totalEntries = scan?.total_entries ?? allEntries.length;
 
-  const compatBytes = entries
+  const compatBytes = orphans
     .filter((e) => e.kind === "compatdata")
     .reduce((acc, e) => acc + e.bytes, 0);
-  const shaderBytes = entries
+  const shaderBytes = orphans
     .filter((e) => e.kind === "shadercache")
     .reduce((acc, e) => acc + e.bytes, 0);
 
   const handleClean = () => {
-    if (entries.length === 0) return;
+    if (orphans.length === 0) return;
     showModal(
       <ConfirmModal
         strTitle={`Free ${formatBytes(reclaimable)}?`}
-        strDescription={`This will permanently delete ${entries.length} orphaned directories (${formatBytes(compatBytes)} Proton compatdata + ${formatBytes(shaderBytes)} shader cache).\n\nActive games, Steam Runtimes, and Non-Steam shortcuts are untouched. Note: games without Steam Cloud may store local saves inside compatdata.`}
-        strOKButtonText={`Clean ${formatBytes(reclaimable)}`}
+        strDescription={`Delete ${orphans.length} orphaned directories (${formatBytes(compatBytes)} Proton compatdata + ${formatBytes(shaderBytes)} shader cache)?\n\nActive games, Steam Runtimes, and Non-Steam shortcuts stay untouched. Games without Steam Cloud may store local saves in compatdata.`}
+        strOKButtonText={`Free ${formatBytes(reclaimable)}`}
         strCancelButtonText="Cancel"
         onOK={async () => {
           setBusy(true);
@@ -104,54 +115,89 @@ function Content() {
 
   return (
     <>
-      <PanelSection title="Space Summary">
+      <PanelSection title="Other Storage Breakdown">
         <PanelSectionRow>
           <div
             style={{
-              background: "rgba(255,255,255,0.05)",
-              borderRadius: "6px",
+              background: "rgba(255,255,255,0.06)",
+              borderRadius: "8px",
               padding: "10px 12px",
               width: "100%",
             }}
           >
-            <div style={{ fontSize: "11px", color: "#94a3b8", textTransform: "uppercase" }}>
-              Space to Free
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <span style={{ fontSize: "11px", color: "#94a3b8", textTransform: "uppercase" }}>
+                Reclaimable Junk
+              </span>
+              <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+                {totalEntries > 0 ? `${formatBytes(totalBytes)} total` : ""}
+              </span>
             </div>
+
             <div
               style={{
-                fontSize: "22px",
+                fontSize: "24px",
                 fontWeight: 700,
-                color: reclaimable > 0 ? "#4ade80" : "#94a3b8",
+                color: reclaimable > 0 ? "#facc15" : "#4ade80",
                 marginTop: "2px",
               }}
             >
               {busy && !scan ? "Scanning..." : formatBytes(reclaimable)}
             </div>
-            <div style={{ fontSize: "11px", color: "#cbd5e1", marginTop: "4px" }}>
-              {reclaimable > 0
-                ? `${entries.length} orphan dirs (${formatBytes(compatBytes)} Proton · ${formatBytes(shaderBytes)} shaders)`
-                : "Your Steam libraries are clean"}
+
+            {/* SteamOS-style storage bar */}
+            <div
+              style={{
+                display: "flex",
+                height: "10px",
+                width: "100%",
+                borderRadius: "5px",
+                overflow: "hidden",
+                background: "#1e293b",
+                marginTop: "8px",
+              }}
+            >
+              <div style={{ width: pct(activeBytes, totalBytes), background: "#3b82f6" }} />
+              <div style={{ width: pct(protectedBytes, totalBytes), background: "#a855f7" }} />
+              <div style={{ width: pct(reclaimable, totalBytes), background: "#facc15" }} />
+            </div>
+
+            {/* Legend */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "10px",
+                color: "#cbd5e1",
+                marginTop: "6px",
+                gap: "4px",
+                flexWrap: "wrap",
+              }}
+            >
+              <span>
+                <span style={{ color: "#3b82f6" }}>■</span> Active {formatBytes(activeBytes)}
+              </span>
+              <span>
+                <span style={{ color: "#a855f7" }}>■</span> Protected {formatBytes(protectedBytes)}
+              </span>
+              <span>
+                <span style={{ color: "#facc15" }}>■</span> Junk {formatBytes(reclaimable)}
+              </span>
             </div>
           </div>
         </PanelSectionRow>
 
-        {totalEntries > 0 && (
-          <PanelSectionRow>
-            <Field label="Scanned total">{formatBytes(totalBytes)} ({totalEntries} dirs)</Field>
-          </PanelSectionRow>
-        )}
-
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={busy || entries.length === 0}
+            disabled={busy || orphans.length === 0}
             onClick={handleClean}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              {entries.length > 0 ? <FaBroom /> : <FaCheckCircle />}
-              {entries.length > 0
-                ? `Free ${formatBytes(reclaimable)} (${entries.length} dirs)`
-                : "Nothing to Clean"}
+              {orphans.length > 0 ? <FaBroom /> : <FaCheckCircle />}
+              {orphans.length > 0
+                ? `Free ${formatBytes(reclaimable)} (${orphans.length} orphans)`
+                : "No Orphaned Junk Found"}
             </span>
           </ButtonItem>
         </PanelSectionRow>
@@ -171,10 +217,10 @@ function Content() {
         )}
       </PanelSection>
 
-      {entries.length > 0 && (
-        <PanelSection title={`Orphaned Caches (${entries.length})`}>
-          {entries.slice(0, 15).map((e) => (
-            <PanelSectionRow key={`${e.kind}-${e.appid}`}>
+      {orphans.length > 0 && (
+        <PanelSection title={`Orphaned Junk (${orphans.length})`}>
+          {orphans.slice(0, 10).map((e) => (
+            <PanelSectionRow key={`orphan-${e.kind}-${e.appid}`}>
               <div
                 style={{
                   display: "flex",
@@ -182,25 +228,45 @@ function Content() {
                   alignItems: "center",
                   width: "100%",
                   fontSize: "12px",
-                  padding: "2px 0",
                 }}
               >
-                <div>
-                  <span style={{ fontWeight: 600 }}>AppID {e.appid}</span>
-                  <span
-                    style={{
-                      marginLeft: "6px",
-                      fontSize: "10px",
-                      padding: "1px 5px",
-                      borderRadius: "4px",
-                      background: e.kind === "compatdata" ? "#1e3a8a" : "#4c1d95",
-                      color: "#e2e8f0",
-                    }}
-                  >
-                    {e.kind}
-                  </span>
-                </div>
-                <strong style={{ color: "#4ade80" }}>{formatBytes(e.bytes)}</strong>
+                <span>
+                  AppID {e.appid} <span style={{ color: "#94a3b8" }}>({e.kind})</span>
+                </span>
+                <strong style={{ color: "#facc15" }}>{formatBytes(e.bytes)}</strong>
+              </div>
+            </PanelSectionRow>
+          ))}
+        </PanelSection>
+      )}
+
+      {allEntries.length > 0 && (
+        <PanelSection title="Largest Caches">
+          {allEntries.slice(0, 8).map((e) => (
+            <PanelSectionRow key={`top-${e.kind}-${e.appid}`}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  width: "100%",
+                  fontSize: "11px",
+                  gap: "6px",
+                }}
+              >
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    maxWidth: "175px",
+                  }}
+                >
+                  {e.name}
+                </span>
+                <span style={{ color: e.orphaned ? "#facc15" : "#94a3b8", flexShrink: 0 }}>
+                  {formatBytes(e.bytes)}
+                </span>
               </div>
             </PanelSectionRow>
           ))}

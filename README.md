@@ -19,7 +19,7 @@ Then switch back to **Gaming Mode**, press `•••` -> **Decky** -> **Steam D
 ## CLI Quick Start (No Install, No `sudo`)
 
 ```sh
-curl -sL https://github.com/kwaadrat/steam-diet/releases/download/v0.1.4/steam-diet-v0.1.4-linux-x86_64.tar.gz \
+curl -sL https://github.com/kwaadrat/steam-diet/releases/download/v0.1.5/steam-diet-v0.1.5-linux-x86_64.tar.gz \
   | tar -xz -C /tmp && /tmp/steam-diet --orphans
 ```
 
