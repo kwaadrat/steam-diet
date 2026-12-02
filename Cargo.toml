@@ -1,6 +1,6 @@
 [package]
 name = "steam-diet"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "Zero-dependency Steam & Steam Deck compatdata/shadercache analyzer and orphan cleaner"
 license = "MIT"

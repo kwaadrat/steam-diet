@@ -27,6 +27,13 @@ pub struct CacheEntry {
     pub bytes: u64,
     pub orphaned: bool,
     pub protected_runtime: bool,
+    pub non_steam: bool,
+}
+
+/// Steam sets bit 31 (`0x8000_0000`) on generated Non-Steam shortcut AppIDs (`shortcuts.vdf`).
+/// Those never have `appmanifest_*.acf`, so we must never flag them as orphaned Steam games.
+fn is_non_steam_shortcut(appid: u64) -> bool {
+    appid >= 0x8000_0000
 }
 
 /// Core Steamworks / Proton / Steam Linux Runtime AppIDs that should never be treated as orphans.
@@ -234,11 +241,14 @@ pub fn scan_libraries(libraries: &[PathBuf]) -> Vec<CacheEntry> {
                 }
 
                 let protected = is_protected_runtime(appid);
+                let non_steam = is_non_steam_shortcut(appid);
                 let installed_name = installed.get(&appid).cloned();
-                let orphaned = installed_name.is_none() && !protected;
+                let orphaned = installed_name.is_none() && !protected && !non_steam;
                 let name = installed_name.unwrap_or_else(|| {
                     if protected {
                         "Steam Runtime / Proton".to_string()
+                    } else if non_steam {
+                        "Non-Steam Shortcut (protected)".to_string()
                     } else {
                         "Orphaned (not installed)".to_string()
                     }
@@ -253,6 +263,7 @@ pub fn scan_libraries(libraries: &[PathBuf]) -> Vec<CacheEntry> {
                     bytes,
                     orphaned,
                     protected_runtime: protected,
+                    non_steam,
                 });
             }
         }
@@ -317,6 +328,14 @@ mod tests {
         let redist = entries.iter().find(|e| e.appid == 228980).unwrap();
         assert!(!redist.orphaned);
         assert!(redist.protected_runtime);
+
+        // Non-Steam shortcut AppID (>= 0x8000_0000) must never be flagged as orphan
+        let non_steam_dir = steamapps.join("compatdata/3096252364");
+        fs::create_dir_all(&non_steam_dir).unwrap();
+        let entries2 = scan_libraries(std::slice::from_ref(&root));
+        let shortcut = entries2.iter().find(|e| e.appid == 3096252364).unwrap();
+        assert!(!shortcut.orphaned);
+        assert!(shortcut.non_steam);
 
         let _ = fs::remove_dir_all(root);
     }

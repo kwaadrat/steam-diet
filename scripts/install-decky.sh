@@ -17,9 +17,9 @@ URL="https://github.com/${REPO}/releases/download/${TAG}/steam-diet-${TAG}-decky
 echo "[steam-diet] Downloading ${URL}..."
 curl -fsSL "$URL" -o "$TMP_ZIP"
 
-mkdir -p "$PLUGIN_DIR"
-unzip -oq "$TMP_ZIP" -d "$PLUGIN_DIR"
-chmod +x "${PLUGIN_DIR}/bin/steam-diet"
+sudo mkdir -p "$PLUGIN_DIR"
+sudo unzip -oq "$TMP_ZIP" -d "$PLUGIN_DIR"
+sudo chmod +x "${PLUGIN_DIR}/bin/steam-diet"
 
 echo "[steam-diet] Installed to ${PLUGIN_DIR}."
 if systemctl is-active --quiet plugin_loader 2>/dev/null; then

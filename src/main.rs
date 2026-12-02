@@ -79,6 +79,8 @@ fn print_table(entries: &[CacheEntry], orphans_only: bool) {
             "ORPHAN"
         } else if e.protected_runtime {
             "RUNTIME"
+        } else if e.non_steam {
+            "NON-STEAM"
         } else {
             "ACTIVE"
         };
