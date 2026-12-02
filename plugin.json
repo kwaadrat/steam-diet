@@ -6,6 +6,6 @@
   "publish": {
     "tags": ["storage", "steam", "proton", "shadercache", "utility"],
     "description": "Zero-dependency Steam & Proton compatdata/shadercache orphan analyzer and cleaner.",
-    "image": "https://opengraph.githubassets.com/1/kwaadrat/steam-diet"
+    "image": "https://raw.githubusercontent.com/kwaadrat/steam-diet/main/docs/decky-junk.png"
   }
 }
