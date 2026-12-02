@@ -1,0 +1,18 @@
+[package]
+name = "steam-diet"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Steam & Steam Deck compatdata/shadercache analyzer and orphan cleaner"
+license = "MIT"
+repository = "https://github.com/kwaadrat/steam-diet"
+keywords = ["steam", "steam-deck", "proton", "linux-gaming", "cli"]
+categories = ["command-line-utilities", "filesystem"]
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

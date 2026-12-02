@@ -1,0 +1,10 @@
+/target/
+**/*.rs.bk
+.env*
+*.key
+*.pem
+*secret*
+*token*
+*credentials*
+*.log
+.DS_Store

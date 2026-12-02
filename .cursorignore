@@ -1,0 +1,7 @@
+.env*
+*.key
+*.pem
+*secret*
+*token*
+*credentials*
+*.log
