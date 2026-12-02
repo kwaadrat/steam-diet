@@ -57,6 +57,17 @@ fn print_help() {
     );
 }
 
+fn print_line(line: &str) -> bool {
+    match writeln!(io::stdout(), "{line}") {
+        Ok(()) => true,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => false,
+        Err(e) => {
+            eprintln!("steam-diet: stdout error: {e}");
+            false
+        }
+    }
+}
+
 fn print_table(entries: &[CacheEntry], orphans_only: bool) {
     let filtered: Vec<&CacheEntry> = entries
         .iter()
@@ -64,15 +75,19 @@ fn print_table(entries: &[CacheEntry], orphans_only: bool) {
         .collect();
 
     if filtered.is_empty() {
-        println!("No matching compatdata or shadercache entries found.");
+        let _ = print_line("No matching compatdata or shadercache entries found.");
         return;
     }
 
-    println!(
+    if !print_line(&format!(
         "{:<10} {:<12} {:<10} {:>10}  NAME",
         "APPID", "TYPE", "STATUS", "SIZE"
-    );
-    println!("{}", "-".repeat(72));
+    )) {
+        return;
+    }
+    if !print_line(&"-".repeat(72)) {
+        return;
+    }
 
     for e in &filtered {
         let status = if e.orphaned {
@@ -84,28 +99,32 @@ fn print_table(entries: &[CacheEntry], orphans_only: bool) {
         } else {
             "ACTIVE"
         };
-        println!(
+        if !print_line(&format!(
             "{:<10} {:<12} {:<10} {:>10}  {}",
             e.appid,
             e.kind.as_str(),
             status,
             human_bytes(e.bytes),
             e.name
-        );
+        )) {
+            return;
+        }
     }
 
     let total: u64 = entries.iter().map(|e| e.bytes).sum();
     let reclaimable: u64 = entries.iter().filter(|e| e.orphaned).map(|e| e.bytes).sum();
     let orphan_count = entries.iter().filter(|e| e.orphaned).count();
 
-    println!("{}", "-".repeat(72));
-    println!(
+    if !print_line(&"-".repeat(72)) {
+        return;
+    }
+    let _ = print_line(&format!(
         "Total scanned: {} ({} entries) | Reclaimable orphans: {} ({} dirs)",
         human_bytes(total),
         entries.len(),
         human_bytes(reclaimable),
         orphan_count
-    );
+    ));
 }
 
 fn print_json(entries: &[CacheEntry], orphans_only: bool) {
