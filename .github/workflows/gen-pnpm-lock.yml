@@ -1,0 +1,21 @@
+name: Generate pnpm-lock.yaml
+
+on:
+  push:
+    branches: [decky-store]
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: |
+          corepack enable
+          pnpm install --lockfile-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock
+          path: pnpm-lock.yaml
