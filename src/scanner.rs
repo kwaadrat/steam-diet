@@ -61,6 +61,7 @@ fn is_protected_runtime(appid: u64) -> bool {
 /// External media mounts are only scanned when `include_external` is true;
 /// otherwise Steam's own `libraryfolders.vdf` is the source of truth.
 pub fn discover_steam_roots(explicit_path: Option<&Path>, include_external: bool) -> Vec<PathBuf> {
+    let _ = include_external;
     if let Some(p) = explicit_path {
         return vec![p.to_path_buf()];
     }
