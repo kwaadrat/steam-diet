@@ -6,7 +6,7 @@
 
 Zero-dependency **Steam & Steam Deck "Other" storage analyzer and orphan cleaner** (`compatdata` Proton prefixes & `shadercache`), available as a **Decky Loader plugin** for Gaming Mode and a **~355 KB standalone CLI binary** written in pure Rust `std` (`0` third-party crates).
 
-Reclaim gigabytes of leftover Proton prefixes and shader caches from uninstalled games — without touching active games, Non-Steam shortcuts, Steam Runtimes, or SD cards.
+Reclaim gigabytes of leftover Proton prefixes and shader caches from uninstalled games — without touching active games, Non-Steam shortcuts, or Steam Runtimes. Only Steam libraries listed in `libraryfolders.vdf` are scanned by default (pass `--scan-media` or `--path` to include unmounted/external paths).
 
 | Reclaimable Junk View | Clean State |
 | :---: | :---: |
@@ -15,9 +15,9 @@ Reclaim gigabytes of leftover Proton prefixes and shader caches from uninstalled
 ## How to Use (Steam Deck — Decky Loader)
 
 1. Switch to **Desktop Mode** and open **Konsole**.
-2. Run the 1-line installer:
+2. Run the pinned installer (verifies `SHA256SUMS.txt` before extracting):
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/kwaadrat/steam-diet/main/scripts/install-decky.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/kwaadrat/steam-diet/v0.1.6/scripts/install-decky.sh | bash
    ```
 3. Switch back to **Gaming Mode**.
 4. Press `•••` (Quick Access Menu) -> **Decky** -> **Steam Diet**.
@@ -28,7 +28,7 @@ Reclaim gigabytes of leftover Proton prefixes and shader caches from uninstalled
 Run a **read-only** scan without installing anything:
 
 ```sh
-curl -sL https://github.com/kwaadrat/steam-diet/releases/latest/download/steam-diet-v0.1.5-linux-x86_64.tar.gz \
+curl -sL https://github.com/kwaadrat/steam-diet/releases/download/v0.1.6/steam-diet-v0.1.6-linux-x86_64.tar.gz \
   | tar -xz -C /tmp && /tmp/steam-diet
 ```
 
@@ -49,6 +49,12 @@ steam-diet --clean
 
 # Non-interactive clean (for scripts)
 steam-diet --clean --yes
+
+# Restrict clean to specific AppIDs
+steam-diet --clean --yes --appids 9999999
+
+# Also scan /run/media/* paths not listed in libraryfolders.vdf
+steam-diet --scan-media
 
 # JSON output (used by the Decky backend)
 steam-diet --json

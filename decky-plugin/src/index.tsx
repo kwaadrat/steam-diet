@@ -38,7 +38,7 @@ interface CleanResult {
 }
 
 const scanOrphans = callable<[], ScanResult>("scan_orphans");
-const cleanOrphans = callable<[], CleanResult>("clean_orphans");
+const cleanOrphans = callable<[appids: number[]], CleanResult>("clean_orphans");
 
 function formatBytes(bytes: number): string {
   const gb = 1024 * 1024 * 1024;
@@ -99,7 +99,8 @@ function Content() {
         onOK={async () => {
           setBusy(true);
           try {
-            const res = await cleanOrphans();
+            const targetIds = Array.from(new Set(orphans.map((e) => e.appid)));
+            const res = await cleanOrphans(targetIds);
             if (res.scan) setScan(res.scan);
             toaster.toast({
               title: "Steam Diet",
@@ -219,21 +220,33 @@ function Content() {
 
       {orphans.length > 0 && (
         <PanelSection title={`Orphaned Junk (${orphans.length})`}>
-          {orphans.slice(0, 10).map((e) => (
+          {orphans.map((e) => (
             <PanelSectionRow key={`orphan-${e.kind}-${e.appid}`}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  width: "100%",
-                  fontSize: "12px",
-                }}
-              >
-                <span>
-                  AppID {e.appid} <span style={{ color: "#94a3b8" }}>({e.kind})</span>
-                </span>
-                <strong style={{ color: "#facc15" }}>{formatBytes(e.bytes)}</strong>
+              <div style={{ width: "100%", fontSize: "12px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    width: "100%",
+                  }}
+                >
+                  <span>
+                    AppID {e.appid} <span style={{ color: "#94a3b8" }}>({e.kind})</span>
+                  </span>
+                  <strong style={{ color: "#facc15" }}>{formatBytes(e.bytes)}</strong>
+                </div>
+                <div
+                  style={{
+                    fontSize: "10px",
+                    color: "#94a3b8",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {e.path}
+                </div>
               </div>
             </PanelSectionRow>
           ))}

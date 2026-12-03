@@ -58,7 +58,9 @@ fn is_protected_runtime(appid: u64) -> bool {
 }
 
 /// Discover default Steam root directories for the current OS.
-pub fn discover_steam_roots(explicit_path: Option<&Path>) -> Vec<PathBuf> {
+/// External media mounts are only scanned when `include_external` is true;
+/// otherwise Steam's own `libraryfolders.vdf` is the source of truth.
+pub fn discover_steam_roots(explicit_path: Option<&Path>, include_external: bool) -> Vec<PathBuf> {
     if let Some(p) = explicit_path {
         return vec![p.to_path_buf()];
     }
@@ -75,9 +77,9 @@ pub fn discover_steam_roots(explicit_path: Option<&Path>) -> Vec<PathBuf> {
         candidates.push(h.join("Library/Application Support/Steam"));
     }
 
-    // Steam Deck SD card mount points (SteamOS 3.4 & 3.5+)
+    // Optional Steam Deck / removable media scan (disabled by default to avoid touching backups)
     #[cfg(target_os = "linux")]
-    {
+    if include_external {
         for base in ["/run/media/mmcblk0p1", "/run/media/deck"] {
             let p = PathBuf::from(base);
             if p.join("steamapps").is_dir() {
@@ -146,73 +148,99 @@ pub fn collect_libraries(roots: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 /// Collect installed `(appid -> name)` across all discovered `steamapps/appmanifest_*.acf`.
-pub fn collect_installed_apps(libraries: &[PathBuf]) -> HashMap<u64, String> {
+/// Fail-closed: if `steamapps` cannot be read, that library is excluded from scanning;
+/// if an `appmanifest_<id>.acf` file fails to read or isn't valid UTF-8, `<id>` from the
+/// filename is still recorded as installed so I/O errors never mark active games as orphans.
+pub fn collect_installed_apps(libraries: &[PathBuf]) -> (HashMap<u64, String>, Vec<PathBuf>) {
     let mut apps = HashMap::new();
+    let mut readable_libs = Vec::new();
+
     for lib in libraries {
         let steamapps = lib.join("steamapps");
+        if !steamapps.is_dir() {
+            continue;
+        }
         let Ok(rd) = fs::read_dir(&steamapps) else {
+            eprintln!(
+                "steam-diet: warning: skipping unreadable library {}",
+                steamapps.display()
+            );
             continue;
         };
-        for entry in rd.flatten() {
+        readable_libs.push(lib.clone());
+
+        for entry in rd {
+            let Ok(entry) = entry else {
+                continue;
+            };
             let path = entry.path();
             let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
                 continue;
             };
-            if fname.starts_with("appmanifest_") && fname.ends_with(".acf") {
-                if let Ok(text) = fs::read_to_string(&path) {
-                    if let Some((appid, name)) = parse_app_manifest(&text) {
-                        apps.insert(appid, name);
+            if let Some(rest) = fname
+                .strip_prefix("appmanifest_")
+                .and_then(|s| s.strip_suffix(".acf"))
+            {
+                let fallback_id = rest.parse::<u64>().ok();
+                match fs::read(&path) {
+                    Ok(bytes) => {
+                        let text = String::from_utf8_lossy(&bytes);
+                        if let Some((appid, name)) = parse_app_manifest(&text) {
+                            apps.insert(appid, name);
+                        } else if let Some(id) = fallback_id {
+                            apps.entry(id)
+                                .or_insert_with(|| "Installed (unparsed manifest)".to_string());
+                        }
+                    }
+                    Err(_) => {
+                        if let Some(id) = fallback_id {
+                            apps.entry(id)
+                                .or_insert_with(|| "Installed (unreadable manifest)".to_string());
+                        }
                     }
                 }
             }
         }
     }
-    apps
+    (apps, readable_libs)
 }
 
-/// Recursively compute directory size using `symlink_metadata` so Proton symlinks
-/// (such as `dosdevices/z: -> /`) are NEVER traversed.
-pub fn dir_size_no_follow(path: &Path) -> u64 {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if meta.file_type().is_symlink() {
-        return 0;
-    }
-    if meta.is_file() {
-        return meta.len();
-    }
-    if !meta.is_dir() {
-        return 0;
-    }
-
+/// Iteratively compute directory size using `symlink_metadata` so Proton symlinks
+/// (such as `dosdevices/z: -> /`) are NEVER traversed and deep directories cannot overflow the stack.
+pub fn dir_size_no_follow(root: &Path) -> u64 {
     let mut total = 0_u64;
-    let Ok(rd) = fs::read_dir(path) else {
-        return 0;
-    };
-    for entry in rd.flatten() {
-        let p = entry.path();
-        let Ok(m) = fs::symlink_metadata(&p) else {
+    let mut stack = vec![root.to_path_buf()];
+
+    while let Some(path) = stack.pop() {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if m.file_type().is_symlink() {
+        if meta.file_type().is_symlink() {
             continue;
         }
-        if m.is_file() {
-            total = total.saturating_add(m.len());
-        } else if m.is_dir() {
-            total = total.saturating_add(dir_size_no_follow(&p));
+        if meta.is_file() {
+            total = total.saturating_add(meta.len());
+            continue;
+        }
+        if !meta.is_dir() {
+            continue;
+        }
+        let Ok(rd) = fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            stack.push(entry.path());
         }
     }
     total
 }
 
-/// Scan all libraries for `compatdata` and `shadercache` directories.
+/// Scan all readable libraries for `compatdata` and `shadercache` directories.
 pub fn scan_libraries(libraries: &[PathBuf]) -> Vec<CacheEntry> {
-    let installed = collect_installed_apps(libraries);
+    let (installed, readable_libs) = collect_installed_apps(libraries);
     let mut results = Vec::new();
 
-    for lib in libraries {
+    for lib in readable_libs {
         let steamapps = lib.join("steamapps");
         for (subdir, kind) in [
             ("compatdata", EntryKind::CompatData),
@@ -332,10 +360,18 @@ mod tests {
         // Non-Steam shortcut AppID (>= 0x8000_0000) must never be flagged as orphan
         let non_steam_dir = steamapps.join("compatdata/3096252364");
         fs::create_dir_all(&non_steam_dir).unwrap();
+
+        // Corrupt / non-UTF-8 manifest must still protect the appid from orphan deletion
+        fs::write(steamapps.join("appmanifest_555555.acf"), [0xFF, 0xFE, 0x00]).unwrap();
+        fs::create_dir_all(steamapps.join("compatdata/555555")).unwrap();
+
         let entries2 = scan_libraries(std::slice::from_ref(&root));
         let shortcut = entries2.iter().find(|e| e.appid == 3096252364).unwrap();
         assert!(!shortcut.orphaned);
         assert!(shortcut.non_steam);
+
+        let corrupt_app = entries2.iter().find(|e| e.appid == 555555).unwrap();
+        assert!(!corrupt_app.orphaned);
 
         let _ = fs::remove_dir_all(root);
     }

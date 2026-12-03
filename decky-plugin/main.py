@@ -39,8 +39,14 @@ class Plugin:
             decky.logger.error(f"steam-diet JSON decode error: {exc}")
             return {"error": str(exc), "reclaimable_bytes": 0, "entries": []}
 
-    async def clean_orphans(self) -> dict:
-        code, out, err = await self._run_cli("--clean", "--yes")
+    async def clean_orphans(self, appids: list[int] | None = None) -> dict:
+        args = ["--clean", "--yes"]
+        if appids:
+            cleaned = ",".join(str(int(a)) for a in appids if int(a) > 0)
+            if not cleaned:
+                return {"ok": False, "message": "no valid appids selected"}
+            args.extend(["--appids", cleaned])
+        code, out, err = await self._run_cli(*args)
         if code != 0:
             decky.logger.error(f"steam-diet clean failed ({code}): {err}")
             return {"ok": False, "message": err.strip() or "clean failed"}

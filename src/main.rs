@@ -31,6 +31,7 @@ fn json_escape(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -42,17 +43,19 @@ fn print_help() {
         "steam-diet {}\n\
          Zero-dependency Steam & Steam Deck compatdata/shadercache analyzer and orphan cleaner\n\n\
          USAGE:\n\
-         \tsteam-diet [--orphans] [--json] [--path <dir>]\n\
-         \tsteam-diet --clean [--dry-run] [--yes] [--path <dir>]\n\n\
+         \tsteam-diet [--orphans] [--json] [--scan-media] [--path <dir>]\n\
+         \tsteam-diet --clean [--dry-run] [--yes] [--appids <id1,id2,...>] [--path <dir>]\n\n\
          FLAGS:\n\
-         \t--orphans       Show only orphaned entries (not in any appmanifest_*.acf)\n\
-         \t--clean         Delete orphaned compatdata & shadercache directories\n\
-         \t--dry-run       Show what --clean would delete without deleting anything\n\
-         \t-y, --yes       Skip interactive confirmation when --clean is set\n\
-         \t--json          Emit JSON report on stdout\n\
-         \t--path <dir>    Explicit Steam root directory\n\
-         \t-h, --help      Print help\n\
-         \t-V, --version   Print version",
+         \t--orphans          Show only orphaned entries (not in any appmanifest_*.acf)\n\
+         \t--clean            Delete orphaned compatdata & shadercache directories\n\
+         \t--dry-run          Show what --clean would delete without deleting anything\n\
+         \t-y, --yes          Skip interactive confirmation when --clean is set\n\
+         \t--appids <ids>     Restrict --clean to comma-separated AppIDs\n\
+         \t--scan-media       Also scan /run/media/* outside libraryfolders.vdf\n\
+         \t--json             Emit JSON report on stdout\n\
+         \t--path <dir>       Explicit Steam root directory\n\
+         \t-h, --help         Print help\n\
+         \t-V, --version      Print version",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -188,6 +191,8 @@ fn main() {
     let mut dry_run = false;
     let mut yes = false;
     let mut json = false;
+    let mut scan_media = false;
+    let mut appid_filter: Option<std::collections::HashSet<u64>> = None;
     let mut explicit_path: Option<PathBuf> = None;
 
     let mut args = std::env::args().skip(1);
@@ -206,6 +211,26 @@ fn main() {
             "--dry-run" => dry_run = true,
             "-y" | "--yes" => yes = true,
             "--json" => json = true,
+            "--scan-media" => scan_media = true,
+            "--appids" => {
+                let Some(val) = args.next() else {
+                    eprintln!("steam-diet: --appids requires a comma-separated list");
+                    std::process::exit(2);
+                };
+                let mut set = std::collections::HashSet::new();
+                for part in val.split(',').filter(|s| !s.is_empty()) {
+                    match part.trim().parse::<u64>() {
+                        Ok(id) => {
+                            set.insert(id);
+                        }
+                        Err(_) => {
+                            eprintln!("steam-diet: invalid appid '{part}'");
+                            std::process::exit(2);
+                        }
+                    }
+                }
+                appid_filter = Some(set);
+            }
             "--path" => {
                 let Some(val) = args.next() else {
                     eprintln!("steam-diet: --path requires a directory");
@@ -220,7 +245,7 @@ fn main() {
         }
     }
 
-    let roots = discover_steam_roots(explicit_path.as_deref());
+    let roots = discover_steam_roots(explicit_path.as_deref(), scan_media);
     if roots.is_empty() {
         eprintln!("steam-diet: no Steam root directory found (use --path <dir>)");
         std::process::exit(1);
@@ -239,7 +264,15 @@ fn main() {
         return;
     }
 
-    let orphans: Vec<&CacheEntry> = entries.iter().filter(|e| e.orphaned).collect();
+    let orphans: Vec<&CacheEntry> = entries
+        .iter()
+        .filter(|e| {
+            e.orphaned
+                && appid_filter
+                    .as_ref()
+                    .is_none_or(|allowed| allowed.contains(&e.appid))
+        })
+        .collect();
     if orphans.is_empty() {
         println!("Nothing to clean — 0 orphaned compatdata/shadercache directories.");
         return;
